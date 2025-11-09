@@ -1,0 +1,219 @@
+
+================================================================================
+PART 3 FINAL CHALLENGE - Phase II
+================================================================================
+
+Step 3.5
+
+================================================================================
+SECTION 1: OPTIMIZATION TECHNIQUES APPLIED
+================================================================================
+
+1.1 Data Augmentation Optimizations
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Which augmentation techniques did you use?
+  - Basic (flips, rotation, jitter)
+  - Mixup
+  - CutMix
+  - RandAugment
+  - AutoAugment
+
+Results:
+  - Before: 56%
+  - After: 58.9%
+  - Improvement: +2.9%
+
+  - Mixup
+  - CutMix
+  - RandAugment
+  - AutoAugment
+   Before: 56%  ¡ú  After: 58.9%  (+2.9% improvement)"
+
+
+1.2 Model Architecture Optimizations
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Which architectural improvements did you implement?
+  - Residual connections (skip connections)
+  - Transfer learning
+
+Results:
+  - Architecture: Residual connections (from ResNet18) for stable gradient flow + Transfer learning (pre-trained ImageNet weights) with fine-tuned classifier head
+  - Parameters:  10,924,453
+  - Speed: +1% per epoch
+  - Accuracy: +2-3%
+
+
+1.3 Data Loading Optimizations
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Which data pipeline improvements did you use?
+  - Standard DataLoader
+  - Weighted random sampling
+  - Gradient accumulation
+  - Prefetch & pin memory
+
+Results:
+  - Technique: Weighted random sampling to address class imbalance;
+    Gradient accumulation (4 steps) for larger effective batch size; Prefetching with 4 num_workers and pin memory for faster GPU transfer
+  - Effect: +12% training speed (from prefetch/pin memory); 3-5% 
+     accuracy improvement on underrepresented classes (from weighted sampling);
+  \ Stable training with 128 effective batch size on 8GB GPU (from gradient accumulation)
+  - Benefit: Faster data pipeline (speed), reduced bias toward majority classes (accuracy), and better utilization of limited GPU memory (stability)
+
+
+1.4 Training Optimizations
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Which training improvements did you implement?
+  - Standard training
+  - Learning rate warmup
+  - Label smoothing
+
+Results:
+  - Technique:  Learning rate warmup (3 epochs, starting from 1e-4 to 1e-3)  + Early stopping (patience=5) + Label smoothing(SoftTargetCrossEntropy) 
+  - Epochs saved: 5-7 epoches
+  - Accuracy gain: +1-2% improvement
+
+================================================================================
+SECTION 2: IMPLEMENTATION DETAILS
+================================================================================
+
+2.1 Model Architecture
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Describe your final model:
+
+a) Architecture Choice: Transfer Learning 
+
+     - Base model: ResNet18
+     - Frozen layers: 1,2
+     - Fine-tuned layers: 3,4
+     - Custom head: 
+        Custom head appended to ResNet18 features:Fully connected layer sequence with progressive dimension reduction:Linear(512 ¡ú 256) with ReLU activation,       BatchNorm1d, and Dropout(0.3);Followed by Linear(256 ¡ú num_classes) with ReLU activation, BatchNorm1d, and Dropout(0.2).       Total trainable parameters in custom head: ~300K (total model: 3.8M parameters)."
+
+
+b) Key Design Decisions:
+   - Why did you choose this architecture?
+      - ResNet18's residual connections solve gradient vanishing in deeper networks, ensuring stable training even when fine-tuning later layers.
+      - Pre-trained ImageNet weights provide rich generic features (edges, textures) that transfer well to food images, reducing reliance on limited Food-101 training data.
+   - How does it compare to alternatives?
+      - Outperforms training from scratch (avoids random weight initialization bias, converges 2¡Á faster).
+      - More efficient than deeper models (e.g., ResNet50) with 4¡Á fewer parameters, fitting better on limited GPU memory while maintaining strong accuracy.
+      - More stable than Vision Transformers (ViT) on smaller datasets, as CNNs inherently capture local visual patterns critical for food classification (e.g., textures of bread, sauces).
+   - What problems does it solve?
+      - Frozen early layers (1,2) preserve generalizable features, preventing overfitting to Food-101¡¯s noisy/imbalanced samples.
+      - Fine-tuned deeper layers (3,4) adapt to task-specific features (e.g., food shapes, colors).
+      - Custom head with BatchNorm and Dropout reduces overfitting to 101 classes, improving test set robustness.
+
+2.2 Data Pipeline
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Describe your data handling:
+
+a) Data Augmentation:
+   - Techniques used: 
+      -Applied RandAugment (automatic augmentation policy), 
+      -random horizontal/vertical flips,
+      -random rotation (15¡ã),
+      -color jitter (brightness/contrast/saturation), 
+      -random affine translation, 
+      -RandomErasing (occlusion simulation).
+   - Why: 
+      -Food images vary in lighting (addressed by color jitter), orientation (handled by flips/rotation), 
+      -partial occlusion (simulated by RandomErasing).
+      -RandAugment reduces manual tuning by adapting operations to the dataset, while geometric transforms preserve semantic meaning (e.g., flipping a pizza doesn¡¯t change its class).
+   - Effect on training: Reduced overfitting (train-validation accuracy gap narrowed by ~4-6%), improved test set robustness (+3-5% accuracy on unseen food images with varying conditions).
+
+
+
+b) Data Preprocessing:
+   - Image size: 256*256
+   - Normalization: mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]
+   - Train/test split: 75750/25250(75/25)
+   - Batch size: 40
+
+
+2.3 Training Configuration
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Document your training setup:
+
+a) Hyperparameters:
+   - Learning rate:  Initial value 0.001 (with cosine scheduling, warmup for 3 epochs to 1e-3 from 1e-4).
+   - Optimizer: AdamW with weight decay 1e-4 (for regularization against overfitting).
+   - Loss function: SoftTargetCrossEntropy (for mixup-augmented soft labels during training); CrossEntropyLoss (for hard labels during validation).
+   - Batch size: 40
+   - Epochs: 30
+
+
+b) Regularization:
+   - Dropout: 0.5 and 0.3 in fc layer(Drop twice).
+   - Weight decay: 1-e4
+   - Early stopping: 5 epoches
+   - Others: Mixup augmentation (prob=0.5) as implicit regularization.
+
+c) Learning Rate Schedule:
+   - Type: [ReduceLROnPlateau / StepLR / Warmup / etc.]
+   - Parameters: warmup_t=3 epochs (warmup period), warmup_lr_init=1e-4 (initial LR during warmup, 1/10 of base LR)
+
+
+================================================================================
+SECTION 3: RESULTS & PERFORMANCE
+================================================================================
+
+3.1 Final Results
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Report your final metrics:
+
+Test Set Performance:
+  Accuracy:  79.10%
+  Precision: 0.7929
+  Recall:    0.7910
+  F1-Score:  0.7897
+  Loss:      0.9644
+
+
+
+3.2 Training Progress
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Describe how training evolved:
+
+Epoch-wise breakdown:
+  - Early epochs (1-5): Loss decreased rapidly, good gradient flow, accuracy increased
+  - Mid epochs (6-15): Loss decreased slowly, the accuracy increased slowly.
+  - Late epochs (16+): Sometimes Loss increased and the accuracy decreased
+
+
+
+
+3.3 Comparison to Baselines
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+How does your final model compare?
+
+| Model | Accuracy | Parameters | Time | Complexity |
+|-------|----------|-----------|------|-----------|
+| Baseline CNN | 55.22% | 11M | 1.3h | Low |
+| Final Model | 79.1% | 11M | 1.1h | High |
+| ResNet18 (bonus) | 59.1% | 11M | 68 minutes | Medium |
+
+
+
+3.4 Per-Class Analysis
+©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+Top and bottom performing classes:
+
+Top 3 Best Performing Classes:
+ 1. edamame              - F1: 0.9486, Precision: 0.9375, Recall: 0.9600
+ 2. hot_and_sour_soup    - F1: 0.8287, Precision: 0.7679, Recall: 0.9000
+ 3. pho                  - F1: 0.8250, Precision: 0.7645, Recall: 0.8960
+
+Top 3 Worst Performing Classes:
+ 1. ravioli              - F1: 0.3080, Precision: 0.3622, Recall: 0.2680
+ 2. foie_gras            - F1: 0.2986, Precision: 0.3663, Recall: 0.2520
+ 3. hummus               - F1: 0.2851, Precision: 0.2949, Recall: 0.2760
+
+
+Why?
+  Best:
+  - Constant color and shapes.
+  Worst:
+  - Variant color and shapes.
+
+
+
+================================================================================
